@@ -1,0 +1,69 @@
+name: unity-offline-check
+description: License-free Unity C# compile, HLSL shader, and .meta GUID checks without the Unity Editor.
+author: gocolts12
+branding:
+  icon: check-circle
+  color: gray-dark
+
+inputs:
+  command:
+    description: "Check to run: meta, shaders, csharp, or all."
+    required: false
+    default: all
+  project:
+    description: Unity project folder holding Assets/, relative to the workspace.
+    required: false
+    default: .
+  image-tag:
+    description: >-
+      GameCI unityci/editor Docker image tag used by the csharp check.
+      Leave empty for the script's default (ubuntu-6000.3.28f1-base-3).
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Run unity-offline-check
+      shell: bash
+      env:
+        UOC_COMMAND: ${{ inputs.command }}
+        UOC_PROJECT: ${{ inputs.project }}
+        UOC_IMAGE_TAG: ${{ inputs.image-tag }}
+        UOC_ROOT: ${{ github.action_path }}
+      run: |
+        set -u -o pipefail
+        cli="$UOC_ROOT/unity-offline-check"
+
+        csharp_args=(--project "$UOC_PROJECT")
+        if [ -n "$UOC_IMAGE_TAG" ]; then
+          csharp_args+=(--image-tag "$UOC_IMAGE_TAG")
+        fi
+
+        case "$UOC_COMMAND" in
+          meta)
+            "$cli" meta --assets "$UOC_PROJECT/Assets"
+            ;;
+          shaders)
+            "$cli" shaders --project "$UOC_PROJECT"
+            ;;
+          csharp)
+            "$cli" csharp "${csharp_args[@]}"
+            ;;
+          all)
+            status=0
+            echo "== [1/3] Checking Unity .meta files =="
+            "$cli" meta --assets "$UOC_PROJECT/Assets" || status=$?
+            echo ""
+            echo "== [2/3] Checking Unity shaders =="
+            "$cli" shaders --project "$UOC_PROJECT" || status=$?
+            echo ""
+            echo "== [3/3] Compile-checking Unity C# (Editor + Player) =="
+            "$cli" csharp "${csharp_args[@]}" || status=$?
+            exit "$status"
+            ;;
+          *)
+            echo "::error::Unknown command '$UOC_COMMAND'. Use meta, shaders, csharp, or all."
+            exit 2
+            ;;
+        esac

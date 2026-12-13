@@ -56,6 +56,33 @@ git clone https://github.com/gocolts12/unity-offline-check.git
 
 ---
 
+## GitHub Action
+
+Any Unity repo can run the checks in CI with the composite action at the root of this repo:
+
+```yaml
+jobs:
+  unity-offline-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: gocolts12/unity-offline-check@main
+        with:
+          command: all        # meta, shaders, csharp, or all (default: all)
+          project: unity      # Unity project folder holding Assets/ (default: .)
+          # image-tag: ubuntu-2022.3.62f1-base-3   # optional GameCI tag for the csharp check
+```
+
+| Input | Default | Description |
+| :--- | :--- | :--- |
+| `command` | `all` | `meta`, `shaders`, `csharp`, or `all`. `all` runs every check and fails if any of them fails. |
+| `project` | `.` | Unity project folder holding `Assets/`, relative to the workspace. |
+| `image-tag` | script default | GameCI `unityci/editor` tag used by the `csharp` check. |
+
+The action runs the same scripts as the CLI, so the [requirements](#requirements) below apply to the runner. `ubuntu-latest` already has `python3`, `docker`, and the .NET 8 SDK. It has no `dxc`/`fxc`, so the shader check is skipped unless you install one and set `UNITY_SHADER_COMPILER` in the job's `env`.
+
+---
+
 ## Requirements
 
 - **`.meta` check:** Python 3.10+ (standard library only)
@@ -92,7 +119,6 @@ This project is intentionally modular so anyone can contribute missing stubs or 
 - Unity **2022.3 LTS** and **Unity 6.x** tested image profiles
 - Expanded **URP**, **HDRP**, and **Built-in RP** shader stubs (`Shadows.hlsl`, `DeclareDepthTexture.hlsl`, `UnityCG.cginc`)
 - Common UPM package C# stubs (**Cinemachine**, **Addressables**, **Netcode for GameObjects**, **TextMeshPro**)
-- Reusable **GitHub Action** (`action.yml`)
 - Native **PowerShell** wrapper (`unity-offline-check.ps1`) and macOS `dxc` discovery
 
 ---
