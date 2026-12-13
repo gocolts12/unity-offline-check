@@ -17,7 +17,7 @@ How it works:
   includes is compiled on its own after the URP Core header.
 
 The compiler is found from UNITY_SHADER_COMPILER (a path, or `none` to skip), then dxc/fxc on PATH,
-then the newest Windows SDK under /mnt/c/Program Files (x86)/Windows Kits/10/bin/*/x64/ (from WSL).
+then macOS Homebrew and Vulkan SDK locations, then the newest Windows SDK under /mnt/c/Program Files (x86)/Windows Kits/10/bin/*/x64/ (from WSL).
 With no compiler it prints a notice and exits 0, unless --require-compiler is given.
 
 Exit codes: 0 all compiled (or skipped with no compiler); 1 a shader failed; 2 no compiler with
@@ -132,6 +132,21 @@ def find_compiler(explicit: str | None = None) -> tuple[Path | None, str]:
         found = shutil.which(name)
         if found:
             return Path(found), "PATH"
+    if sys.platform == "darwin":
+        for prefix in (Path("/opt/homebrew"), Path("/usr/local")):
+            candidate = prefix / "bin" / "dxc"
+            if candidate.is_file() and os.access(candidate, os.X_OK):
+                return candidate, "Homebrew"
+        sdk_roots = [Path.home() / "VulkanSDK", Path("/Applications/VulkanSDK")]
+        sdk = os.environ.get("VULKAN_SDK", "").strip()
+        candidates = [Path(sdk) / "bin" / "dxc"] if sdk else []
+        for root in sdk_roots:
+            if root.is_dir():
+                candidates.extend(sorted(root.glob("*/macOS/bin/dxc"),
+                                         key=lambda p: _version_key(p.parents[2].name), reverse=True))
+        for candidate in candidates:
+            if candidate.is_file() and os.access(candidate, os.X_OK):
+                return candidate, "Vulkan SDK"
     if WINDOWS_KITS.is_dir():
         try:
             versions = sorted((p for p in WINDOWS_KITS.iterdir() if p.name[:1].isdigit()),
