@@ -52,6 +52,9 @@ git clone https://github.com/gocolts12/unity-offline-check.git
 
 ```bash
 ./unity-offline-check all --project /path/to/your-unity-project
+
+# Compact output for agent and CI logs: only errors and each check's final PASS/FAIL line
+./unity-offline-check all --project /path/to/your-unity-project --quiet
 ```
 
 ---
@@ -94,6 +97,7 @@ The action runs the same scripts as the CLI, so the [requirements](#requirements
 - `UNITY_OFFLINE_CACHE`: Override the extracted GameCI assembly cache directory.
 - `--image-tag TAG`: Override the GameCI `unityci/editor` Docker image tag (default: `ubuntu-6000.3.28f1-base-3`).
 - `UNITY_SHADER_COMPILER`: Explicit path to `dxc` or `fxc` (or `none` to skip).
+- `-q`, `--quiet`: Print only errors and each check's final PASS/FAIL line. Progress messages, section headers, and hints are left out. Every command takes it, `all` included, and so does each script in `scripts/`. It cannot be combined with `--verbose`.
 - `--assets-subdir`: Subdirectory under `--project` to scan for shaders (default: `Assets`).
 - `meta --json`: Print paths in a JSON object. `missing` lists assets without metadata, `orphans` lists metadata without assets, and `fixed` lists the metadata files written by `--fix`. The command exits with status 1 if any issues remain.
 - `--namespace`: Prefix used when hashing deterministic `.meta` GUIDs (default: `unity-offline-check`).

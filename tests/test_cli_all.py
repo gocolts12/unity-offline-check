@@ -48,3 +48,24 @@ def test_all_without_options_passes_none(tmp_path):
     proc, logs = run_all(tmp_path)
     assert proc.returncode == 0, proc.stderr
     assert logs == {"unity_meta.py": "", "offline_shader_compile.py": "", "offline_unity_compile.sh": ""}
+    assert "== [1/3] Checking Unity .meta files ==" in proc.stdout
+
+
+def test_all_quiet_reaches_every_check_and_drops_the_section_headers(tmp_path):
+    proc, logs = run_all(tmp_path, "--project", "proj", "-q")
+    assert proc.returncode == 0, proc.stderr
+    assert logs == {
+        "unity_meta.py": "--assets proj/Assets --quiet",
+        "offline_shader_compile.py": "--project proj --quiet",
+        "offline_unity_compile.sh": "--project proj --quiet",
+    }
+    assert proc.stdout == ""
+
+
+def test_all_rejects_quiet_with_verbose_before_running_a_check(tmp_path):
+    fake_install(tmp_path)
+    proc = subprocess.run(["bash", str(tmp_path / "unity-offline-check"), "all", "--quiet", "--verbose"],
+                          capture_output=True, text=True)
+    assert proc.returncode == 2
+    assert "--quiet and --verbose cannot be used together" in proc.stderr
+    assert not list(tmp_path.glob("*.log"))

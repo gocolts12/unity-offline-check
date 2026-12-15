@@ -17,6 +17,7 @@ Commands:
 
 Common options:
   --project DIR   Unity project root holding Assets/ (default: . or ./unity)
+  -q, --quiet     Print only errors and each check's final PASS/FAIL line
 
 Examples:
   unity-offline-check meta --project ./unity
@@ -24,6 +25,7 @@ Examples:
   unity-offline-check shaders --project ./unity
   unity-offline-check csharp --project ./unity
   unity-offline-check all --project ./unity
+  unity-offline-check all --project ./unity --quiet
 USAGE
 }
 
@@ -71,6 +73,8 @@ case "$CMD" in
   all)
     # Each check rejects options it does not know, so send each option only where it belongs.
     PROJECT=""
+    QUIET=0
+    VERBOSE=0
     SHADER_ARGS=()
     CSHARP_ARGS=()
     while [ $# -gt 0 ]; do
@@ -94,8 +98,15 @@ case "$CMD" in
           shift 2
           ;;
         -v|--verbose)
+          VERBOSE=1
           SHADER_ARGS+=(--verbose)
           CSHARP_ARGS+=(--verbose)
+          shift
+          ;;
+        -q|--quiet)
+          QUIET=1
+          SHADER_ARGS+=(--quiet)
+          CSHARP_ARGS+=(--quiet)
           shift
           ;;
         *)
@@ -105,21 +116,33 @@ case "$CMD" in
       esac
     done
 
+    # Reject this before running anything, rather than letting two of the three checks fail on it.
+    if [ "$QUIET" = 1 ] && [ "$VERBOSE" = 1 ]; then
+      echo "unity-offline-check: --quiet and --verbose cannot be used together" >&2
+      exit 2
+    fi
+
     META_ARGS=()
     if [ -n "$PROJECT" ]; then
       META_ARGS+=(--assets "$PROJECT/Assets")
     fi
+    if [ "$QUIET" = 1 ]; then
+      META_ARGS+=(--quiet)
+    fi
+
+    # Each check's own result line names it, so --quiet drops these section headers.
+    section() {
+      if [ "$QUIET" = 0 ]; then printf '%s\n' "$@"; fi
+    }
 
     status=0
-    echo "== [1/3] Checking Unity .meta files =="
+    section "== [1/3] Checking Unity .meta files =="
     python3 "$ROOT/scripts/unity_meta.py" ${META_ARGS[@]+"${META_ARGS[@]}"} || status=$?
 
-    echo ""
-    echo "== [2/3] Checking Unity shaders =="
+    section "" "== [2/3] Checking Unity shaders =="
     python3 "$ROOT/scripts/offline_shader_compile.py" ${SHADER_ARGS[@]+"${SHADER_ARGS[@]}"} || status=$?
 
-    echo ""
-    echo "== [3/3] Compile-checking Unity C# (Editor + Player) =="
+    section "" "== [3/3] Compile-checking Unity C# (Editor + Player) =="
     "$ROOT/scripts/offline_unity_compile.sh" ${CSHARP_ARGS[@]+"${CSHARP_ARGS[@]}"} || status=$?
 
     exit "$status"

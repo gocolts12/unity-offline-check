@@ -195,6 +195,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="Namespace prefix for deterministic GUID hashing (default: unity-offline-check)")
     parser.add_argument("--ignore", action="append", default=[],
                         help="Relative path prefix under Assets/ to ignore (repeatable)")
+    parser.add_argument("-q", "--quiet", action="store_true",
+                        help="Print only problems and the final result line (no effect with --json)")
     args = parser.parse_args(argv)
 
     assets_dir = (args.assets if args.assets is not None else default_assets_dir()).resolve()
@@ -220,9 +222,8 @@ def main(argv: list[str] | None = None) -> int:
             except FileExistsError:
                 still_missing.append(path)
                 continue
-            if args.json:
-                fixed.append(_display(meta, root))
-            else:
+            fixed.append(_display(meta, root))
+            if not args.json and not args.quiet:
                 print(f"wrote {_display(path, root)}.meta")
         missing = still_missing
     if args.json:
@@ -236,9 +237,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"missing .meta: {_display(path, root)}")
     for path in orphans:
         print(f"orphaned .meta (its asset is gone): {_display(path, root)}")
+    wrote = f"; wrote {len(fixed)} with --fix" if fixed else ""
     if missing or orphans:
-        print("Correct case-only .meta renames, delete true orphans, then re-run with --fix")
+        if not args.quiet:
+            print("Correct case-only .meta renames, delete true orphans, then re-run with --fix")
+        print(f"unity_meta: FAILED: {len(missing)} missing, {len(orphans)} orphaned .meta file(s){wrote}")
         return 1
+    print(f"unity_meta: all passed: no missing or orphaned .meta files{wrote}")
     return 0
 
 

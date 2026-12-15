@@ -31,6 +31,7 @@ CACHE_ROOT="${UNITY_OFFLINE_CACHE:-$HOME/.cache/unity-offline-check}"
 CACHE_OVERRIDE=""
 KEEP=0
 VERBOSE=0
+QUIET=0
 
 usage() {
   cat <<USAGE
@@ -41,6 +42,7 @@ Usage: scripts/offline_unity_compile.sh [options]
                     also configurable via UNITY_OFFLINE_CACHE. The first run fills it (~1 GB pull).
   --keep            keep the generated project folder and print its path
   --verbose         print every compiler message, not just errors
+  -q, --quiet       print only errors and the final RESULT line
   --help
 Needs: docker (only to fill the cache), the .NET 8 SDK, python3.
 USAGE
@@ -53,14 +55,19 @@ while [ $# -gt 0 ]; do
     --cache) CACHE_OVERRIDE="$2"; shift 2 ;;
     --keep) KEEP=1; shift ;;
     --verbose) VERBOSE=1; shift ;;
+    --quiet|-q) QUIET=1; shift ;;
     --help|-h) usage; exit 0 ;;
     *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
 done
+if [ "$VERBOSE" = 1 ] && [ "$QUIET" = 1 ]; then
+  echo "--quiet and --verbose cannot be used together" >&2; usage >&2; exit 2
+fi
 
 CACHE="${CACHE_OVERRIDE:-$CACHE_ROOT/$IMAGE_TAG}"
 
-say() { printf '%s\n' "$*"; }
+# say is for progress and hints, which --quiet hides. Errors and the RESULT line are printed directly.
+say() { [ "$QUIET" = 1 ] || printf '%s\n' "$*"; }
 die() { printf 'SETUP PROBLEM: %s\n' "$*" >&2; exit 2; }
 
 [ -d "$PROJECT/Assets" ] || die "no Assets folder in $PROJECT"
@@ -99,7 +106,7 @@ fill_cache() {
          && docker image inspect "$src:$IMAGE_TAG" >/dev/null 2>&1; then
         image="$src:$IMAGE_TAG"; break 2
       fi
-      tail -n 2 /tmp/offline_unity_compile_pull.log >&2
+      [ "$QUIET" = 1 ] || tail -n 2 /tmp/offline_unity_compile_pull.log >&2
       sleep $((attempt * 30))
     done
   done
@@ -139,10 +146,13 @@ fi
 
 # ---- generate and compile -----------------------------------------------------------------------
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/unity-offline-check.XXXXXX")"
-cleanup() { if [ "$KEEP" = 1 ]; then say "Generated projects kept in $WORK"; else rm -rf "$WORK"; fi; }
+# --keep asked for this path, so --quiet still prints it
+cleanup() { if [ "$KEEP" = 1 ]; then printf 'Generated projects kept in %s\n' "$WORK"; else rm -rf "$WORK"; fi; }
 trap cleanup EXIT
 
-python3 -I "$TOOL_DIR/generate_projects.py" --project "$PROJECT" --cache "$CACHE" --out "$WORK" --stubs "$TOOL_DIR" \
+# The generator prints only notes on stdout (asmdef references it skips), which --quiet hides; its errors go to stderr.
+generate=(python3 -I "$TOOL_DIR/generate_projects.py" --project "$PROJECT" --cache "$CACHE" --out "$WORK" --stubs "$TOOL_DIR")
+if [ "$QUIET" = 1 ]; then "${generate[@]}" >/dev/null; else "${generate[@]}"; fi \
   || die "could not generate the projects (see above)"
 
 total_errors=0
@@ -173,11 +183,11 @@ say ""
 say "== Summary =="
 for line in "${report[@]}"; do say "$line"; done
 if [ "$total_errors" -gt 0 ]; then
-  say "RESULT: FAIL, $total_errors compile error(s) in Unity C# ($PROJECT/Assets)."
+  printf '%s\n' "RESULT: FAIL, $total_errors compile error(s) in Unity C# ($PROJECT/Assets)."
   if grep -hq "Universal" "$WORK"/*.errors 2>/dev/null; then
     say "Hint: an error mentions URP. URP is stubbed ($TOOL_DIR/UrpStubs.cs); if your project uses a URP member the stub lacks, add it there."
   fi
   exit 1
 fi
-say "RESULT: PASS. Unity C# compiles against $IMAGE_TAG (compile check only; nothing was run)."
+printf '%s\n' "RESULT: PASS. Unity C# compiles against $IMAGE_TAG (compile check only; nothing was run)."
 exit 0

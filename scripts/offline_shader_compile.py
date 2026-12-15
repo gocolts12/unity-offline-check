@@ -511,7 +511,10 @@ def main(argv=None) -> int:
                         help="directory under --project to scan for shaders (default: Assets)")
     parser.add_argument("--jobs", type=int, default=None,
                         help="compiler processes to run at once (default: 4 for WSL Windows .exe, else up to 8)")
-    parser.add_argument("-v", "--verbose", action="store_true", help="list every compile")
+    verbosity = parser.add_mutually_exclusive_group()
+    verbosity.add_argument("-v", "--verbose", action="store_true", help="list every compile")
+    verbosity.add_argument("-q", "--quiet", action="store_true",
+                           help="print only errors and the final result line")
     args = parser.parse_args(argv)
     start = time.monotonic()
     unity_root = (args.project if args.project is not None else default_unity_root()).resolve()
@@ -522,8 +525,10 @@ def main(argv=None) -> int:
             print(f"offline_shader_compile: FAILED: no shader compiler ({how}) and --require-compiler was given.",
                   file=sys.stderr)
             return 2
-        print(f"offline_shader_compile: skipped, no shader compiler ({how}). Install the Windows SDK (dxc.exe) "
-              "or set UNITY_SHADER_COMPILER to dxc/fxc to check shaders offline.")
+        notice = f"offline_shader_compile: skipped, no shader compiler ({how})."
+        if not args.quiet:
+            notice += " Install the Windows SDK (dxc.exe) or set UNITY_SHADER_COMPILER to dxc/fxc to check shaders offline."
+        print(notice)
         return 0
 
     all_files = discover(unity_root, args.assets_subdir)
@@ -588,6 +593,7 @@ def main(argv=None) -> int:
                 if code != 0:
                     failures.append((job, output))
 
+    gap = "" if args.quiet else "\n"
     shown: set[str] = set()
     for job, output in failures:
         errors = set(ERROR_LINE_RE.findall(output))
@@ -595,7 +601,7 @@ def main(argv=None) -> int:
         if key in shown:
             continue
         shown.add(key)
-        print(f"\n== {job_label(job)}\n{output}", file=sys.stderr)
+        print(f"{gap}== {job_label(job)}\n{output}", file=sys.stderr)
 
     n_shader = sum(1 for p in covered if p.suffix == ".shader")
     n_hlsl = len(covered) - n_shader
@@ -604,10 +610,11 @@ def main(argv=None) -> int:
                f"{compiler_kind(compiler)} ({display(compiler) if compiler.is_absolute() else compiler}, {how}) "
                f"in {elapsed:.2f}s")
     if failures:
-        locations = sorted({f"{m[0]}:{m[1]}" for _, out in failures for m in ERROR_LINE_RE.findall(out)})
-        print(f"\noffline_shader_compile: FAILED: {len(failures)} of {len(jobs)} compiles; {summary}", file=sys.stderr)
-        for loc in locations:
-            print(f"  error at {loc}", file=sys.stderr)
+        print(f"{gap}offline_shader_compile: FAILED: {len(failures)} of {len(jobs)} compiles; {summary}", file=sys.stderr)
+        if not args.quiet:  # the errors above already name these locations; --quiet keeps FAILED as the last line
+            locations = sorted({f"{m[0]}:{m[1]}" for _, out in failures for m in ERROR_LINE_RE.findall(out)})
+            for loc in locations:
+                print(f"  error at {loc}", file=sys.stderr)
         return 1
     print(f"offline_shader_compile: all passed: {summary}")
     return 0
