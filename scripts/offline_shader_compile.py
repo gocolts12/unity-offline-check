@@ -32,6 +32,7 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import errno
+import json
 import os
 import re
 import shutil
@@ -219,7 +220,18 @@ def _blank(text: str) -> str:
     return re.sub(r"[^\n]", " ", text)
 
 
-def parse_shader(text: str) -> list[Block]:
+class ShaderError(ValueError):
+    def __init__(self, path: Path | None, line: int | None, message: str):
+        self.path = path
+        self.line = line
+        self.message = message
+        location = display(path) if path else ""
+        if line is not None:
+            location = f"{location}:{line}" if location else f"line {line}"
+        super().__init__(f"{location}: {message}")
+
+
+def parse_shader(text: str, path: Path | None = None) -> list[Block]:
     """Finds the HLSL/CG blocks and the brace scope each one sits in."""
     blocks: list[Block] = []
     stack: list[int] = []
@@ -254,7 +266,7 @@ def parse_shader(text: str) -> list[Block]:
                 end_re = re.compile(r"\b" + end_word + r"\b")
                 end = end_re.search(text, match.end())
                 if not end:
-                    raise ValueError(f"line {text.count(chr(10), 0, i) + 1}: {match.group(1)} has no {end_word}")
+                    raise ShaderError(path, text.count("\n", 0, i) + 1, f"{match.group(1)} has no {end_word}")
                 blocks.append(Block(kind, lang, text.count("\n", 0, i) + 1, text[match.end():end.start()],
                                     (0, n), i))
                 pending.append((len(blocks) - 1, stack[-1] if stack else -1))
@@ -341,7 +353,7 @@ def expand(text: str, path: Path, first_line: int, include_dirs: list[Path], dep
     keeps a Windows compiler from probing include folders over WSL's slow file share. An include that
     does not resolve is left for the compiler to report."""
     if depth > 32:
-        raise ValueError(f"{display(path)}: includes nest more than 32 deep")
+        raise ShaderError(path, None, "includes nest more than 32 deep")
     out = [line_directive(first_line, path)]
     for number, line in enumerate(strip_unity_pragmas(text).split("\n"), start=first_line):
         match = INCLUDE_RE.match(line)
@@ -359,7 +371,7 @@ def shader_jobs(path: Path, include_dirs: list[Path]) -> list[Job]:
     fragment stage when there is one). Any one compile type-checks every function in the program, so
     the second variant needs only one stage to catch its errors."""
     text = path.read_text(encoding="utf-8", errors="replace")
-    blocks = parse_shader(text)
+    blocks = parse_shader(text, path)
     dirs = [path.parent, *include_dirs]
     jobs: list[Job] = []
     for block in blocks:
@@ -377,7 +389,7 @@ def shader_jobs(path: Path, include_dirs: list[Path]) -> list[Job]:
         unit += expand(block.text, path, block.line, dirs) + "\n"
         entries, target, keyword_sets = program_pragmas("\n".join([*(i.text for i in includes), block.text]))
         if not entries:
-            raise ValueError(f"{display(path)}:{block.line}: program has no #pragma vertex or #pragma fragment")
+            raise ShaderError(path, block.line, "program has no #pragma vertex or #pragma fragment")
         variants = keyword_variants(keyword_sets)
         for index, keywords in enumerate(variants):
             stages = [s for s in ("vertex", "fragment") if s in entries]
@@ -429,7 +441,7 @@ def build_command(job: Job, compiler: Path, mapper: PathMapper, include_dirs: li
 
 
 FXC_LOCATION_RE = re.compile(r"^(.*?)\((\d+),(\d+)(?:-\d+)?\): ", re.M)
-ERROR_LINE_RE = re.compile(r"^(\S.*?):(\d+):(\d+): (?:fatal )?error\b.*$", re.M)
+ERROR_LINE_RE = re.compile(r"^(\S.*?):(\d+):(\d+): ((?:fatal )?error\b.*)$", re.M)
 
 
 _USE_INIT_LAUNCHER = False
@@ -496,6 +508,35 @@ def include_roots(unity_root: Path) -> list[Path]:
     return [unity_root, STUBS]
 
 
+def compile_errors(failures):
+    for job, output in failures:
+        matches = ERROR_LINE_RE.findall(output)
+        if not matches:
+            yield display(job.source), None, None, output or "compiler exited without diagnostics"
+        for path, line, column, message in matches:
+            yield path, int(line), int(column), message
+
+
+def print_json(status, compiler, root, covered=(), errors=()):
+    def project_path(path):
+        return path.relative_to(root).as_posix() if path.is_relative_to(root) else path.as_posix()
+
+    paths = {display(p): project_path(p) for p in covered}
+    diagnostics = []
+    for path, line, column, message in errors:
+        file = paths.get(path) or (project_path(Path(path)) if path else None)
+        diagnostics.append((file, line, column, message))
+    print(json.dumps({
+        "status": status,
+        "compiler": compiler_kind(compiler) if compiler else None,
+        "files": sorted(paths.values()),
+        "errors": [
+            {"file": file, "line": line, "column": column, "message": message}
+            for file, line, column, message in dict.fromkeys(diagnostics)
+        ],
+    }))
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0],
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -511,6 +552,8 @@ def main(argv=None) -> int:
                         help="directory under --project to scan for shaders (default: Assets)")
     parser.add_argument("--jobs", type=int, default=None,
                         help="compiler processes to run at once (default: 4 for WSL Windows .exe, else up to 8)")
+    parser.add_argument("--json", action="store_true",
+                        help="report status, compiler, files and error locations as JSON instead of text")
     verbosity = parser.add_mutually_exclusive_group()
     verbosity.add_argument("-v", "--verbose", action="store_true", help="list every compile")
     verbosity.add_argument("-q", "--quiet", action="store_true",
@@ -521,6 +564,12 @@ def main(argv=None) -> int:
 
     compiler, how = find_compiler(args.compiler)
     if compiler is None:
+        if args.json:
+            if args.require_compiler:
+                print_json("failed", None, unity_root, errors=[(None, None, None, f"no shader compiler ({how})")])
+                return 2
+            print_json("skipped", None, unity_root)
+            return 0
         if args.require_compiler:
             print(f"offline_shader_compile: FAILED: no shader compiler ({how}) and --require-compiler was given.",
                   file=sys.stderr)
@@ -536,7 +585,11 @@ def main(argv=None) -> int:
         requested = []
         for p in args.paths:
             if p.suffix not in SOURCE_SUFFIXES or not p.is_file():
-                print(f"offline_shader_compile: not a .shader or .hlsl file: {p}", file=sys.stderr)
+                message = f"not a .shader or .hlsl file: {p}"
+                if args.json:
+                    print_json("failed", compiler, unity_root, errors=[(str(p), None, None, message)])
+                else:
+                    print(f"offline_shader_compile: {message}", file=sys.stderr)
                 return 2
             requested.append(p.resolve())
         candidates = sorted(set(all_files) | {p for p in requested if p.suffix == ".shader"})
@@ -570,8 +623,11 @@ def main(argv=None) -> int:
         for s in sorted(to_compile):
             jobs += shader_jobs(s, roots)
         jobs += [standalone_hlsl_job(p, roots) for p in standalone]
-    except ValueError as exc:
-        print(f"offline_shader_compile: FAILED: {exc}", file=sys.stderr)
+    except ShaderError as exc:
+        if args.json:
+            print_json("failed", compiler, unity_root, errors=[(str(exc.path), exc.line, None, exc.message)])
+        else:
+            print(f"offline_shader_compile: FAILED: {exc}", file=sys.stderr)
         return 1
 
     mapper = PathMapper(windows=compiler.suffix.lower() == ".exe" and is_wsl())
@@ -588,15 +644,19 @@ def main(argv=None) -> int:
                        for i, job in enumerate(jobs)]
             for future in futures:
                 job, code, output = future.result()
-                if args.verbose:
+                if args.verbose and not args.json:
                     print(("ok   " if code == 0 else "FAIL ") + job_label(job))
                 if code != 0:
                     failures.append((job, output))
 
+    if args.json:
+        print_json("failed" if failures else "passed", compiler, unity_root, covered, compile_errors(failures))
+        return int(bool(failures))
+
     gap = "" if args.quiet else "\n"
     shown: set[str] = set()
     for job, output in failures:
-        errors = set(ERROR_LINE_RE.findall(output))
+        errors = {match[:3] for match in ERROR_LINE_RE.findall(output)}
         key = output if not errors else repr(sorted(errors))
         if key in shown:
             continue
