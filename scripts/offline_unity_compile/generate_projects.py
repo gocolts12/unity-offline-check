@@ -244,6 +244,8 @@ def main():
         etr.files = [os.path.join(stubs, "EmptyAssembly.cs")]
         etr.editor = True
         etr.refs = ["UnityEngine.TestRunner"]
+        collections_stub = Asm("Unity.Collections", stubs, {}, "stub")
+        collections_stub.files = [os.path.join(stubs, "UnityCollectionsStub.cs")]
         math_stub = Asm("Unity.Mathematics", stubs, {}, "stub")
         math_stub.files = [os.path.join(stubs, "UnityMathematicsStub.cs")]
         urp_core = Asm("Unity.RenderPipelines.Core.Runtime", stubs, {}, "stub")
@@ -251,7 +253,7 @@ def main():
         urp = Asm("Unity.RenderPipelines.Universal.Runtime", stubs, {}, "stub")
         urp.files = [os.path.join(stubs, "UrpStubs.cs")]
         urp.refs = ["Unity.RenderPipelines.Core.Runtime"]
-        thirdparty.update({x.name: x for x in (math_stub, urp_core, urp)})
+        thirdparty.update({x.name: x for x in (collections_stub, math_stub, urp_core, urp)})
         if is_editor_pass:
             thirdparty.update({x.name: x for x in (tr, etr)})
             if "Unity.InputSystem" in thirdparty and os.path.isdir(os.path.join(pkg_is, "Tests", "TestFixture")):
