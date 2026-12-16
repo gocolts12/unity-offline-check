@@ -1,0 +1,23 @@
+- id: unity-meta-check
+  name: Unity .meta check
+  description: Check for missing or orphaned Unity .meta files under Assets/.
+  entry: unity-offline-check meta
+  language: script
+  pass_filenames: false
+  files: (^|/)Assets/
+
+- id: unity-meta-fix
+  name: Unity .meta fix
+  description: Generate missing Unity .meta files with deterministic GUIDs.
+  entry: unity-offline-check meta --fix
+  language: script
+  pass_filenames: false
+  files: (^|/)Assets/
+
+- id: unity-shader-check
+  name: Unity offline shader check
+  description: Compile-check staged Unity .shader and .hlsl files offline with dxc or fxc.
+  entry: unity-offline-check shaders
+  language: script
+  pass_filenames: true
+  files: \.(shader|hlsl)$
