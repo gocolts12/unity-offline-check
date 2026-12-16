@@ -45,8 +45,8 @@
 #define CBUFFER_END };
 
 #define TEXTURE2D(textureName) Texture2D textureName
-#define TEXTURE2D_FLOAT(textureName) Texture2D_float textureName
-#define TEXTURE2D_HALF(textureName) Texture2D_half textureName
+#define TEXTURE2D_FLOAT(textureName) TEXTURE2D(textureName)
+#define TEXTURE2D_HALF(textureName) TEXTURE2D(textureName)
 #define TEXTURE2D_ARRAY(textureName) Texture2DArray textureName
 #define TEXTURE3D(textureName) Texture3D textureName
 #define TEXTURECUBE(textureName) TextureCube textureName
@@ -74,6 +74,12 @@
 #define LOAD_TEXTURE2D_LOD(textureName, unCoord2, lod) textureName.Load(int3(unCoord2, lod))
 #define LOAD_TEXTURE2D_ARRAY(textureName, unCoord2, index) textureName.Load(int4(unCoord2, index, 0))
 #define LOAD_TEXTURE2D_ARRAY_LOD(textureName, unCoord2, index, lod) textureName.Load(int4(unCoord2, index, lod))
+
+// Screen textures: the _X macros are per-eye arrays in stereo; this is URP's mono form.
+#define TEXTURE2D_X(textureName) TEXTURE2D(textureName)
+#define TEXTURE2D_X_FLOAT(textureName) TEXTURE2D_FLOAT(textureName)
+#define SAMPLE_TEXTURE2D_X(textureName, samplerName, coord2) SAMPLE_TEXTURE2D(textureName, samplerName, coord2)
+#define LOAD_TEXTURE2D_X(textureName, unCoord2) LOAD_TEXTURE2D(textureName, unCoord2)
 
 // ---- Instancing and stereo (multi_compile_instancing adds INSTANCING_ON) ----
 #if defined(INSTANCING_ON)
