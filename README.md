@@ -86,6 +86,32 @@ The action runs the same scripts as the CLI, so the [requirements](#requirements
 
 ---
 
+## pre-commit
+
+Any Unity repo using [`pre-commit`](https://pre-commit.com/) can run `.meta` and shader checks automatically before committing by adding this repo to `.pre-commit-config.yaml`:
+
+```yaml
+repos:
+  - repo: https://github.com/gocolts12/unity-offline-check
+    rev: main  # pin to a commit SHA or release tag
+    hooks:
+      - id: unity-meta-check
+        # args: [--project, unity]  # optional if Assets/ is not at ./Assets or ./unity/Assets
+      # - id: unity-meta-fix        # optional: generate missing .meta files instead of only checking
+      - id: unity-shader-check
+        # args: [--require-compiler]  # optional: fail if dxc/fxc is not installed
+```
+
+| Hook ID | Description | Runs on |
+| :--- | :--- | :--- |
+| `unity-meta-check` | Checks for missing or orphaned `.meta` files under `Assets/`. | Changes under `Assets/` |
+| `unity-meta-fix` | Generates missing `.meta` files with deterministic GUIDs (`meta --fix`). | Changes under `Assets/` |
+| `unity-shader-check` | Compile-checks staged `.shader` and `.hlsl` files offline with `dxc` or `fxc`. | Staged `.shader` and `.hlsl` files |
+
+The hooks auto-detect `./Assets` or `./unity/Assets`; pass `args: [--project, path/to/unity]` if your Unity project lives elsewhere. `unity-shader-check` skips cleanly when no `dxc`/`fxc` compiler is installed unless you add `args: [--require-compiler]`.
+
+---
+
 ## Requirements
 
 - **`.meta` check:** Python 3.10+ (standard library only)
