@@ -48,6 +48,17 @@ git clone https://github.com/gocolts12/unity-offline-check.git
 ./unity-offline-check csharp --project /path/to/your-unity-project
 ```
 
+### Windows (PowerShell)
+
+Windows developers without WSL or Git Bash can use the native wrapper, which takes the same commands and options:
+
+```powershell
+.\unity-offline-check.ps1 meta --project C:\path\to\your-unity-project
+.\unity-offline-check.ps1 all --project C:\path\to\your-unity-project
+```
+
+`meta` and `shaders` need Python 3.10+. `csharp` runs `scripts/offline_unity_compile.sh`, so it needs bash (Git for Windows or WSL) in addition to Docker and .NET 8.
+
 ### Run all 3 checks together
 
 ```bash
