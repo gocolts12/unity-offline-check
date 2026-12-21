@@ -34,6 +34,8 @@ struct Light
     uint layerMask;
 };
 
+#ifndef UNIVERSAL_INPUT_DATA_INCLUDED
+#define UNIVERSAL_INPUT_DATA_INCLUDED
 struct InputData
 {
     float3 positionWS;
@@ -48,6 +50,7 @@ struct InputData
     half4 shadowMask;
     half3x3 tangentToWorld;
 };
+#endif
 
 Light GetMainLight()
 {
