@@ -13,11 +13,13 @@ Commands:
   csharp    Compile-check Editor + Player C# assemblies via GameCI + .NET 8
   shaders   Compile-check .shader and .hlsl files via dxc/fxc + shader stubs
   meta      Check (or --fix) Unity .meta files with deterministic GUIDs
+  version   Show the installed version
   help      Show this help message
 
 Common options:
   --project DIR   Unity project root holding Assets/ (default: . or ./unity)
   -q, --quiet     Print only errors and each check's final PASS/FAIL line
+  --version       Show the installed version
 
 Examples:
   unity-offline-check meta --project ./unity
@@ -33,7 +35,7 @@ if [ $# -eq 0 ]; then
   CMD="all"
 else
   case "$1" in
-    all|csharp|shaders|meta|help|-h|--help)
+    all|csharp|shaders|meta|version|--version|help|-h|--help)
       CMD="$1"
       shift
       ;;
@@ -46,6 +48,10 @@ fi
 case "$CMD" in
   help|-h|--help)
     usage
+    exit 0
+    ;;
+  version|--version)
+    cat "$ROOT/VERSION"
     exit 0
     ;;
   csharp)

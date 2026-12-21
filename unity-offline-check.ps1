@@ -16,11 +16,13 @@ Commands:
   csharp    Compile-check Editor + Player C# assemblies via GameCI + .NET 8
   shaders   Compile-check .shader and .hlsl files via dxc/fxc + shader stubs
   meta      Check (or --fix) Unity .meta files with deterministic GUIDs
+  version   Show the installed version
   help      Show this help message
 
 Common options:
   --project DIR   Unity project root holding Assets/ (default: . or ./unity)
   -q, --quiet     Print only errors and each check's final PASS/FAIL line
+  --version       Show the installed version
 
 Examples:
   .\unity-offline-check.ps1 meta --project .\unity
@@ -138,7 +140,7 @@ function Invoke-CSharp([string[]]$csArgs) {
 # ---- Parse the command (same rules as the bash script) ----
 $rest = @($args)
 $cmd = 'all'
-if ($rest.Count -gt 0 -and $rest[0] -in @('all', 'csharp', 'shaders', 'meta', 'help', '-h', '--help')) {
+if ($rest.Count -gt 0 -and $rest[0] -in @('all', 'csharp', 'shaders', 'meta', 'version', '--version', 'help', '-h', '--help')) {
     $cmd = $rest[0]
     $rest = @($rest | Select-Object -Skip 1)
 }
@@ -146,6 +148,12 @@ if ($rest.Count -gt 0 -and $rest[0] -in @('all', 'csharp', 'shaders', 'meta', 'h
 switch ($cmd) {
     { $_ -in @('help', '-h', '--help') } {
         Show-Usage
+        exit 0
+    }
+
+    { $_ -in @('version', '--version') } {
+        $version = (Get-Content -LiteralPath (Join-Path $Root 'VERSION') -Raw).Trim()
+        Write-Output $version
         exit 0
     }
 
