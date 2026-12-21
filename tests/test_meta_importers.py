@@ -20,6 +20,11 @@ import unity_meta  # noqa: E402
     ("Sky.exr", "TextureImporter"),
     ("UPPER.PNG", "TextureImporter"),
     ("Red.mat", "NativeFormatImporter"),
+    ("Walk.anim", "NativeFormatImporter"),
+    ("Hero.controller", "NativeFormatImporter"),
+    ("Body.ttf", "TrueTypeFontImporter"),
+    ("Title.otf", "TrueTypeFontImporter"),
+    ("Music.mp3", "AudioImporter"),
     ("Enemy.prefab", "PrefabImporter"),
     ("Main.unity", "DefaultImporter"),
 ])
@@ -37,16 +42,46 @@ def test_meta_uses_importer_for_suffix(tmp_path, name, importer):
     assert meta[importer]["externalObjects"] == {}
 
 
-def test_material_meta_points_at_material_object(tmp_path):
+@pytest.mark.parametrize("name, file_id", [
+    ("Settings.asset", 11400000),
+    ("Red.mat", 2100000),
+    ("Walk.anim", 7400000),
+    ("Hero.controller", 9100000),
+])
+def test_native_meta_points_at_main_object(tmp_path, name, file_id):
     assets = tmp_path / "Assets"
     assets.mkdir()
-    material = assets / "Red.mat"
-    material.touch()
+    asset = assets / name
+    asset.touch()
 
-    meta = yaml.safe_load(unity_meta.meta_text(material, assets))
+    meta = yaml.safe_load(unity_meta.meta_text(asset, assets))
 
-    # 2100000 is the file ID Unity gives the Material object inside a .mat file.
-    assert meta["NativeFormatImporter"]["mainObjectFileID"] == 2100000
+    assert meta["NativeFormatImporter"]["mainObjectFileID"] == file_id
+
+
+@pytest.mark.parametrize("name", ["Body.ttf", "Title.OTF"])
+def test_font_meta_has_dynamic_font_defaults(tmp_path, name):
+    font = tmp_path / name
+    font.touch()
+
+    importer = yaml.safe_load(unity_meta.meta_text(font, tmp_path))["TrueTypeFontImporter"]
+
+    assert importer["fontSize"] == 16
+    assert importer["forceTextureCase"] == -2
+    assert importer["includeFontData"] == 1
+    assert importer["fallbackFontReferences"] == []
+
+
+def test_fix_writes_mp3_with_default_audio_settings(tmp_path):
+    (tmp_path / "Music.mp3").touch()
+
+    assert unity_meta.main(["--assets", str(tmp_path), "--fix", "--quiet"]) == 0
+
+    meta = yaml.safe_load((tmp_path / "Music.mp3.meta").read_text(encoding="utf-8"))
+    importer = meta["AudioImporter"]
+    assert importer["defaultSettings"]["sampleRateSetting"] == 0
+    assert importer["defaultSettings"]["compressionFormat"] == 1
+    assert importer["platformSettingOverrides"] == {}
 
 
 def test_texture_meta_has_default_import_settings(tmp_path):
