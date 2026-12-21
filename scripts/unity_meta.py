@@ -60,15 +60,21 @@ AssemblyDefinitionImporter:
   assetBundleVariant: 
 """
 
-NATIVE = """fileFormatVersion: 2
+# Fill in the type-specific file ID now and leave {guid} for meta_text().
+_NATIVE_FORMAT = """fileFormatVersion: 2
 guid: {guid}
 NativeFormatImporter:
   externalObjects: {{}}
-  mainObjectFileID: 11400000
+  mainObjectFileID: %d
   userData: 
   assetBundleName: 
   assetBundleVariant: 
 """
+
+NATIVE = _NATIVE_FORMAT % 11400000
+MATERIAL = _NATIVE_FORMAT % 2100000
+ANIMATION_CLIP = _NATIVE_FORMAT % 7400000
+ANIMATOR_CONTROLLER = _NATIVE_FORMAT % 9100000
 
 DEFAULT = """fileFormatVersion: 2
 guid: {guid}
@@ -134,11 +140,24 @@ AudioImporter:
   assetBundleVariant: 
 """
 
-MATERIAL = """fileFormatVersion: 2
+# The font family is embedded in the font file and can differ from its filename.
+FONT = """fileFormatVersion: 2
 guid: {guid}
-NativeFormatImporter:
+TrueTypeFontImporter:
   externalObjects: {{}}
-  mainObjectFileID: 2100000
+  serializedVersion: 4
+  fontSize: 16
+  forceTextureCase: -2
+  characterSpacing: 0
+  characterPadding: 1
+  includeFontData: 1
+  fontNames: []
+  fallbackFontReferences: []
+  customCharacters:
+  fontRenderingMode: 0
+  ascentCalculationMode: 1
+  useLegacyBoundsCalculation: 0
+  shouldRoundAdvanceValue: 1
   userData: 
   assetBundleName: 
   assetBundleVariant: 
@@ -264,7 +283,9 @@ TextureImporter:
 BY_SUFFIX = {".cs": SCRIPT, ".asmdef": ASMDEF, ".asmref": ASMDEF, ".asset": NATIVE,
              ".json": TEXT, ".txt": TEXT, ".md": TEXT, ".csv": TEXT,
              ".shader": SHADER, ".hlsl": SHADER_INCLUDE,
-             ".ogg": AUDIO, ".wav": AUDIO,
+             ".ogg": AUDIO, ".wav": AUDIO, ".mp3": AUDIO,
+             ".ttf": FONT, ".otf": FONT,
+             ".anim": ANIMATION_CLIP, ".controller": ANIMATOR_CONTROLLER,
              ".mat": MATERIAL, ".prefab": PREFAB, ".unity": SCENE,
              ".png": TEXTURE, ".jpg": TEXTURE, ".jpeg": TEXTURE, ".tga": TEXTURE, ".psd": TEXTURE,
              ".tif": TEXTURE, ".tiff": TEXTURE, ".exr": TEXTURE}
