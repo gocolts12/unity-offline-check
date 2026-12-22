@@ -554,13 +554,23 @@ def main(argv=None) -> int:
                         help="compiler processes to run at once (default: 4 for WSL Windows .exe, else up to 8)")
     parser.add_argument("--json", action="store_true",
                         help="report status, compiler, files and error locations as JSON instead of text")
+    parser.add_argument("--list-files", action="store_true",
+                        help="print the .shader and .hlsl files found under the assets directory and exit; "
+                             "needs no compiler")
     verbosity = parser.add_mutually_exclusive_group()
     verbosity.add_argument("-v", "--verbose", action="store_true", help="list every compile")
     verbosity.add_argument("-q", "--quiet", action="store_true",
                            help="print only errors and the final result line")
     args = parser.parse_args(argv)
+    if args.list_files and (args.paths or args.json):
+        parser.error("--list-files cannot be combined with file paths or --json")
     start = time.monotonic()
     unity_root = (args.project if args.project is not None else default_unity_root()).resolve()
+
+    if args.list_files:
+        for p in discover(unity_root, args.assets_subdir):
+            print(p.relative_to(unity_root).as_posix() if p.is_relative_to(unity_root) else p.as_posix())
+        return 0
 
     compiler, how = find_compiler(args.compiler)
     if compiler is None:
