@@ -25,6 +25,10 @@ import unity_meta  # noqa: E402
     ("Body.ttf", "TrueTypeFontImporter"),
     ("Title.otf", "TrueTypeFontImporter"),
     ("Music.mp3", "AudioImporter"),
+    ("Hero.FBX", "ModelImporter"),
+    ("Prop.obj", "ModelImporter"),
+    ("Scene.blend", "ModelImporter"),
+    ("Surface.shadergraph", "ScriptedImporter"),
     ("Enemy.prefab", "PrefabImporter"),
     ("Main.unity", "DefaultImporter"),
 ])
@@ -70,6 +74,29 @@ def test_font_meta_has_dynamic_font_defaults(tmp_path, name):
     assert importer["forceTextureCase"] == -2
     assert importer["includeFontData"] == 1
     assert importer["fallbackFontReferences"] == []
+
+
+def test_model_meta_keeps_source_units(tmp_path):
+    model = tmp_path / "Prop.obj"
+    model.touch()
+
+    importer = yaml.safe_load(unity_meta.meta_text(model, tmp_path))["ModelImporter"]
+
+    assert importer["meshes"]["globalScale"] == 1
+    assert importer["meshes"]["useFileUnits"] == 1
+    assert importer["internalIDToNameTable"] == []
+
+
+def test_shader_graph_meta_references_package_importer(tmp_path):
+    graph = tmp_path / "Surface.shadergraph"
+    graph.touch()
+
+    assert unity_meta.main(["--assets", str(tmp_path), "--fix", "--quiet"]) == 0
+
+    meta = yaml.safe_load((tmp_path / "Surface.shadergraph.meta").read_text(encoding="utf-8"))
+    assert meta["ScriptedImporter"]["script"] == {
+        "fileID": 11500000, "guid": "625f186215c104763be7675aa2d941aa", "type": 3,
+    }
 
 
 def test_fix_writes_mp3_with_default_audio_settings(tmp_path):

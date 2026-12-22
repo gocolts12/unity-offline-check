@@ -116,6 +116,40 @@ ShaderIncludeImporter:
   assetBundleVariant: 
 """
 
+# Model formats share the native importer. Keep object remaps empty: the
+# sub-assets and their names are not known until Unity reads the source file.
+MODEL = """fileFormatVersion: 2
+guid: {guid}
+ModelImporter:
+  serializedVersion: 22200
+  internalIDToNameTable: []
+  externalObjects: {{}}
+  meshes:
+    globalScale: 1
+    meshCompression: 0
+    addColliders: 0
+    useFileUnits: 1
+    useFileScale: 1
+  importAnimation: 1
+  userData:
+  assetBundleName:
+  assetBundleVariant:
+"""
+
+# "script" points to ShaderGraphImporter.cs in com.unity.shadergraph,
+# not to the graph asset or to a generated project GUID.
+SHADER_GRAPH = """fileFormatVersion: 2
+guid: {guid}
+ScriptedImporter:
+  internalIDToNameTable: []
+  externalObjects: {{}}
+  serializedVersion: 2
+  userData:
+  assetBundleName:
+  assetBundleVariant:
+  script: {{fileID: 11500000, guid: 625f186215c104763be7675aa2d941aa, type: 3}}
+"""
+
 AUDIO = """fileFormatVersion: 2
 guid: {guid}
 AudioImporter:
@@ -283,7 +317,8 @@ TextureImporter:
 
 BY_SUFFIX = {".cs": SCRIPT, ".asmdef": ASMDEF, ".asmref": ASMDEF, ".asset": NATIVE,
              ".json": TEXT, ".txt": TEXT, ".md": TEXT, ".csv": TEXT,
-             ".shader": SHADER, ".hlsl": SHADER_INCLUDE,
+             ".shader": SHADER, ".hlsl": SHADER_INCLUDE, ".shadergraph": SHADER_GRAPH,
+             ".fbx": MODEL, ".obj": MODEL, ".blend": MODEL,
              ".ogg": AUDIO, ".wav": AUDIO, ".mp3": AUDIO,
              ".ttf": FONT, ".otf": FONT,
              ".anim": ANIMATION_CLIP, ".controller": ANIMATOR_CONTROLLER,
