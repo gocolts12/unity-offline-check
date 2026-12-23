@@ -34,6 +34,24 @@ Clone the repo or copy it into your Unity project's `tools/` directory:
 git clone https://github.com/gocolts12/unity-offline-check.git
 ```
 
+### Check serialized references (optional)
+
+Run `./unity-offline-check refs --project ./unity` in Bash or
+`python3 scripts/unity_refs.py --project ./unity --json` directly.
+This read-only check is separate from `all`. It scans text-serialized
+Unity YAML (`%YAML`) under Assets in .prefab, .unity and .asset files.
+It reports unresolved GUIDs and empty `m_Script: {fileID: 0}` fields with
+project-relative paths and one-based line numbers. JSON output has a
+`broken` array. Exit codes are 0 for clean, 1 for findings and 2 for
+invalid arguments or read errors.
+
+The index uses .meta files with existing targets under Assets and Packages.
+Null and built-in resource GUIDs are exempt. For dependencies outside those
+directories, repeat `--allow-guid GUID` with known 32-digit hexadecimal IDs.
+Use `--ignore Vendor/Examples` to skip scanning that path under Assets
+without hiding its metadata. The scanner checks GUID presence, not the type
+of the target or whether a local file ID exists. Binary assets are skipped.
+
 ### Run individual checks
 
 ```bash

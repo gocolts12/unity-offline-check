@@ -13,6 +13,7 @@ Commands:
   csharp    Compile-check Editor + Player C# assemblies via GameCI + .NET 8
   shaders   Compile-check .shader and .hlsl files via dxc/fxc + shader stubs
   meta      Check (or --fix) Unity .meta files with deterministic GUIDs
+  refs      Check Unity YAML for missing script and asset references
   version   Show the installed version
   help      Show this help message
 
@@ -35,7 +36,7 @@ if [ $# -eq 0 ]; then
   CMD="all"
 else
   case "$1" in
-    all|csharp|shaders|meta|version|--version|help|-h|--help)
+    all|csharp|shaders|meta|refs|version|--version|help|-h|--help)
       CMD="$1"
       shift
       ;;
@@ -59,6 +60,9 @@ case "$CMD" in
     ;;
   shaders)
     exec python3 "$ROOT/scripts/offline_shader_compile.py" "$@"
+    ;;
+  refs)
+    exec python3 "$ROOT/scripts/unity_refs.py" "$@"
     ;;
   meta)
     META_ARGS=()
