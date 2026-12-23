@@ -52,6 +52,12 @@ git clone https://github.com/gocolts12/unity-offline-check.git
 ./unity-offline-check csharp --project /path/to/your-unity-project
 ```
 
+The C# generator also scans embedded packages under `Packages/<folder>/` and local
+`file:` directories listed in `Packages/manifest.json`. Relative paths start in
+`Packages/`. Each package needs a `package.json`. Only scripts owned by an
+`.asmdef` or `.asmref` are included from packages. Registry packages and tarballs
+are not fetched or unpacked.
+
 ### Windows (PowerShell)
 
 Windows developers without WSL or Git Bash can use the native wrapper, which takes the same commands and options:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes throwaway .csproj files that compile every asmdef under unity/Assets against Unity's own DLLs.
+"""Writes throwaway .csproj files that compile Assets and local UPM assemblies against Unity's own DLLs.
 
 Called by scripts/offline_unity_compile.sh. Standard library only. It never writes inside the repository.
 
@@ -173,6 +173,40 @@ def matches_version(version, expression):
     return bool(left or right)
 
 
+def local_packages(directory, dependencies):
+    """Embedded packages take precedence over manifest dependencies with the same name."""
+    roots = {}
+    if os.path.isdir(directory):
+        for entry in sorted(os.listdir(directory)):
+            if entry.startswith(".") or entry.endswith("~"):
+                continue
+            root = os.path.join(directory, entry)
+            info = os.path.join(root, "package.json")
+            if os.path.isfile(info):
+                data = read_json(info)
+                roots[data.get("name", entry)] = (root, data.get("version", ""))
+    for name, spec in dependencies.items():
+        if name in roots or not isinstance(spec, str) or not spec.startswith("file:"):
+            continue
+        # Unity resolves relative file paths against Packages/, not the working directory.
+        path = spec[5:]
+        if not path or path.startswith(("//", "\\\\")):
+            continue
+        root = os.path.join(directory, path)
+        info = os.path.join(root, "package.json")
+        if os.path.isfile(info):
+            roots[name] = (root, read_json(info).get("version", ""))
+    return roots
+
+
+def source_folders(roots):
+    for root in roots:
+        for folder, dirs, files in os.walk(root):
+            dirs[:] = [d for d in dirs if not d.endswith("~") and not d.startswith(".")
+                       and os.path.join(folder, d) not in roots]
+            yield root, folder, files
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--project", required=True)
@@ -181,7 +215,7 @@ def main():
     ap.add_argument("--stubs", required=True)
     a = ap.parse_args()
     project, cache, out, stubs = [os.path.abspath(p) for p in (a.project, a.cache, a.out, a.stubs)]
-    assets = os.path.join(project, "Assets")
+    assets = os.path.realpath(os.path.join(project, "Assets"))
     managed = os.path.join(cache, "Managed")
     pkg_is = os.path.join(cache, "inputsystem", "package")
     pkg_tf = os.path.join(cache, "test-framework")
@@ -191,12 +225,17 @@ def main():
     # --- packages the project has, for versionDefines -------------------------------------------
     manifest_path = os.path.join(project, "Packages", "manifest.json")
     manifest = read_json(manifest_path).get("dependencies", {}) if os.path.isfile(manifest_path) else {}
+    local = local_packages(os.path.dirname(manifest_path), manifest)
+    roots = [assets]
+    for name, (root, version) in local.items():
+        manifest[name] = version
+        roots.append(os.path.realpath(root))
+    roots = list(dict.fromkeys(roots))
     packages = set(manifest) | {"Unity"}
 
     # --- find project asmdefs and asmrefs -------------------------------------------------------------------
     asmdefs, asmrefs = [], []
-    for dirpath, dirnames, filenames in os.walk(assets):
-        dirnames[:] = [d for d in dirnames if not d.endswith("~") and not d.startswith(".")]
+    for _, dirpath, filenames in source_folders(roots):
         for fn in filenames:
             if fn.endswith(".asmdef"):
                 asmdefs.append(os.path.join(dirpath, fn))
@@ -256,15 +295,17 @@ def main():
     # Walk parents first: the nearest asmdef or asmref overrides an inherited owner.
     # Code with no owner goes into Assembly-CSharp(-Editor), as Unity does.
     loose, loose_editor = [], []
-    for dirpath, dirnames, filenames in os.walk(assets):
-        dirnames[:] = [d for d in dirnames if not d.endswith("~") and not d.startswith(".")]
-        owner = folder_owners.setdefault(dirpath, folder_owners.get(os.path.dirname(dirpath)))
+    for root, dirpath, filenames in source_folders(roots):
+        inherited = folder_owners.get(os.path.dirname(dirpath)) if dirpath != root else None
+        owner = folder_owners.setdefault(dirpath, inherited)
         for fn in filenames:
             if not fn.endswith(".cs"):
                 continue
             p = os.path.join(dirpath, fn)
             if owner is not None:
                 owner.files.append(p)
+            elif root != assets:
+                continue  # Loose package scripts do not belong to Assembly-CSharp.
             elif os.sep + "Editor" + os.sep in p[len(assets):] + os.sep:
                 loose_editor.append(p)
             else:
@@ -362,7 +403,7 @@ def main():
                 tf.refs = ["Unity.InputSystem", "UnityEngine.TestRunner"]
                 tf.dlls = [nunit]
                 thirdparty[tf.name] = tf
-        thirdparty = {n: x for n, x in thirdparty.items()}
+        thirdparty = {n: x for n, x in thirdparty.items() if n not in project_asms}
 
         unity_dlls = sorted(glob.glob(os.path.join(managed, "UnityEngine", "*.dll")))
         if not is_editor_pass:
