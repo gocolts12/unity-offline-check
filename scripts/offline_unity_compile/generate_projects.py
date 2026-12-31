@@ -387,6 +387,7 @@ def main():
             ("Unity.TextMeshPro", "UnityTextMeshProStub.cs"),
             ("Unity.Splines", "UnitySplinesStub.cs"),
             ("Unity.Timeline", "UnityTimelineStub.cs"),
+            ("Unity.Postprocessing.Runtime", "UnityPostProcessingStub.cs"),
         ):
             stub = Asm(package, stubs, {}, "stub")
             stub.files = [os.path.join(stubs, source)]
