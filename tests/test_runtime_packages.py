@@ -22,6 +22,7 @@ STUBS = Path(__file__).resolve().parents[1] / "scripts" / "offline_unity_compile
         "RpcAttribute", "ServerRpcAttribute", "ClientRpcAttribute",
     ]),
     ("Unity.Splines", "UnitySplinesStub.cs", ["SplineContainer", "Spline", "BezierKnot", "SplineUtility"]),
+    ("Unity.Postprocessing.Runtime", "UnityPostProcessingStub.cs", ["PostProcessVolume", "PostProcessLayer", "PostProcessProfile"]),
 ])
 def test_runtime_package_references(tmp_path, assembly, source, types):
     assets = tmp_path / "Assets"
