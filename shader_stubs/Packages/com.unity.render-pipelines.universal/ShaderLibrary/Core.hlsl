@@ -41,6 +41,9 @@
 #define ZERO_INITIALIZE(type, name) name = (type)0;
 
 // ---- Buffers, textures and samplers ----
+#ifndef TRANSFORM_TEX
+#define TRANSFORM_TEX(tex, name) ((tex.xy) * name##_ST.xy + name##_ST.zw)
+#endif
 #define CBUFFER_START(name) cbuffer name {
 #define CBUFFER_END };
 
