@@ -18,7 +18,7 @@ class DuplicateGuidTest(unittest.TestCase):
             for name, value in [("A", guid), ("B", guid.upper()), ("C", "1" * 32)]:
                 (assets / name).touch()
                 (assets / (name + ".meta")).write_text(
-                    f"guid: {value}\n  reference:\n    guid: {guid}\n", encoding="utf-8"
+                    f"fileFormatVersion: 2\nguid: {value}\n  reference:\n    guid: {guid}\n", encoding="utf-8"
                 )
             result = subprocess.run(command, capture_output=True, text=True)
             self.assertEqual(result.returncode, 1)

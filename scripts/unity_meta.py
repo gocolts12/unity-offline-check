@@ -374,6 +374,25 @@ def duplicate_guids(assets: Path, ignored: set[str]) -> dict[str, list[str]]:
     return {guid: files for guid, files in paths.items() if len(files) > 1}
 
 
+def malformed_metas(assets: Path, ignored: set[str]) -> list[tuple[Path, str]]:
+    found = []
+    for meta in sorted(assets.rglob("*.meta")):
+        if skipped(meta.relative_to(assets).as_posix(), ignored) or meta.is_symlink() or not meta.is_file():
+            continue
+        if not meta.with_suffix("").exists():
+            continue  # orphans are reported separately
+        text = meta.read_text(encoding="utf-8-sig", errors="replace")
+        problems = []
+        if not re.search(r"^fileFormatVersion:", text, re.M):
+            problems.append("missing fileFormatVersion")
+        match = re.search(r"^guid:[ \t]*(\S*)", text, re.M)
+        if not match or not re.fullmatch(r"[0-9a-f]{32}", match[1]):
+            problems.append("missing or invalid guid")
+        if problems:
+            found.append((meta, ", ".join(problems)))
+    return found
+
+
 def meta_text(path: Path, assets: Path | None = None, namespace: str = "unity-offline-check") -> str:
     assets_dir = (assets or default_assets_dir()).resolve()
     rel = path.resolve().relative_to(assets_dir).as_posix()
@@ -392,6 +411,7 @@ META_RULES = {
     "missing-meta": "Unity asset has no .meta file",
     "orphaned-meta": "Unity .meta file has no asset",
     "duplicate-guid": "Unity .meta GUID is shared by multiple assets",
+    "malformed-meta": "Unity .meta file lacks fileFormatVersion or a valid guid",
 }
 
 
@@ -467,6 +487,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"wrote {_display(path, root)}.meta")
         missing = still_missing
     duplicates = duplicate_guids(assets_dir, ignored)
+    malformed = malformed_metas(assets_dir, ignored)
     if args.sarif:
         results = [
             sarif_result("missing-meta", "Missing .meta: " + _display(path, root), path)
@@ -477,6 +498,9 @@ def main(argv: list[str] | None = None) -> int:
         ] + [
             sarif_result("duplicate-guid", f"Duplicate GUID {guid}: {', '.join(files)}", root / file)
             for guid, files in duplicates.items() for file in files
+        ] + [
+            sarif_result("malformed-meta", f"Malformed .meta ({reason}): {_display(path, root)}", path)
+            for path, reason in malformed
         ]
         write_report("unity-offline-check meta", META_RULES, results)
         return int(bool(results))
@@ -487,18 +511,24 @@ def main(argv: list[str] | None = None) -> int:
             "orphans": [_display(path, root) for path in orphans],
             "fixed": fixed,
             **({"duplicate_guids": duplicates} if duplicates else {}),
+            **({"malformed": [{"path": _display(path, root), "reason": reason} for path, reason in malformed]}
+               if malformed else {}),
         }))
-        return int(bool(missing or orphans or duplicates))
+        return int(bool(missing or orphans or duplicates or malformed))
     for guid, files in duplicates.items():
         print(f"duplicate GUID {guid}: {', '.join(files)}")
+    for path, reason in malformed:
+        print(f"malformed .meta ({reason}): {_display(path, root)}")
     for path in missing:
         print(f"missing .meta: {_display(path, root)}")
     for path in orphans:
         print(f"orphaned .meta (its asset is gone): {_display(path, root)}")
     wrote = f"; wrote {len(fixed)} with --fix" if fixed else ""
-    if missing or orphans or duplicates:
+    if missing or orphans or duplicates or malformed:
         if duplicates:
             wrote += f"; {len(duplicates)} duplicate GUID(s)"
+        if malformed:
+            wrote += f"; {len(malformed)} malformed .meta file(s)"
         if (missing or orphans) and not args.quiet:
             print("Correct case-only .meta renames, delete true orphans, then re-run with --fix")
         print(f"unity_meta: FAILED: {len(missing)} missing, {len(orphans)} orphaned .meta file(s){wrote}")
